@@ -593,7 +593,7 @@ function getFileIcon(filename: string): string {
   import '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
   import '@awesome.me/webawesome/dist/components/badge/badge.js';
 
-  import { Niivue, SLICE_TYPE, MULTIPLANAR_TYPE, SHOW_RENDER } from "@niivue/niivue";
+  import NiiVue, { SLICE_TYPE, MULTIPLANAR_TYPE, SHOW_RENDER } from "@niivue/niivue";
   import pLimit from 'p-limit';
   import { createImageLoader } from '@niivue/itkwasm-loader';
   import { dicomLoader } from '@niivue/dicom-loader';
@@ -665,27 +665,26 @@ function getFileIcon(filename: string): string {
     });
 
     // File browser functionality
-    let nv: Niivue | null = null;
+    let nv: NiiVue | null = null;
     let currentViewerType: 'code' | 'image3d' | 'image2d' | 'none' = 'none';
 
     // Initialize NiiVue
     const initializeNiiVue = async () => {
       if (!nv) {
         const isDark = document.documentElement.classList.contains('wa-dark');
-        const defaults = {
-          backColor: isDark ? [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0] : [1, 1, 1, 1],
+        nv = new NiiVue({
+          backgroundColor: isDark ? [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0] : [1, 1, 1, 1],
           logLevel: 'info' as const,
-          showLegend: true,
-          showColorbarBorder: false,
-          isColorBar: true,
-          isOrientCube: true,
+          isLegendVisible: true,
+          isColorbarVisible: true,
+          isOrientCubeVisible: true,
           isOrientationTextVisible: false,
-          sliceType: SLICE_TYPE.MULTIPLANAR,
-          multiplanarRender: MULTIPLANAR_TYPE.GRID,
-          multiplanarShowRender: SHOW_RENDER.ALWAYS,
-          heroImageFraction: 0.6,
-        };
-        nv = new Niivue(defaults);
+          multiplanarType: MULTIPLANAR_TYPE.GRID,
+          showRender: SHOW_RENDER.ALWAYS,
+          heroFraction: 0.6,
+          // Oblique scans keep their voxel proportions
+          sliceAlignment: 'image',
+        });
         const canvas = document.getElementById("niivue-canvas") as HTMLCanvasElement;
         if (canvas) {
           await nv.attachToCanvas(canvas);
@@ -704,8 +703,6 @@ function getFileIcon(filename: string): string {
             'mgh',
             'mgz',
             'mgh.gz',
-            'mha',
-            'mhd',
             'mrc',
             'nia',
             'pic',
@@ -721,7 +718,11 @@ function getFileIcon(filename: string): string {
             nv.useLoader(createImageLoader(ext), ext, 'nii');
           }
 
-          nv.useDicomLoader({ loader: dicomLoader });
+          nv.useLoader(async (data) => {
+            const [nifti] = await dicomLoader([{ name: 'image.dcm', data }]);
+            if (!nifti) throw new Error('No image found in DICOM file');
+            return nifti.data;
+          }, 'dcm', 'nii');
         }
       }
     };
@@ -735,88 +736,16 @@ function getFileIcon(filename: string): string {
       currentViewerType = type;
     };
 
-    // Helper function to find companion file for MHD/RAW pairs
-    const findCompanionFile = (filename: string): string | null => {
-      const baseNameMatch = filename.match(/^(.+)\.(mhd|raw)$/i);
-      if (!baseNameMatch) return null;
-
-      const baseName = baseNameMatch[1];
-      const currentExt = baseNameMatch[2].toLowerCase();
-      const companionExt = currentExt === 'mhd' ? 'raw' : 'mhd';
-      const companionFilename = `${baseName}.${companionExt}`;
-
-      // Search in flat codeFiles array
+    // Helper function to find the other file of an MHD/RAW or HDR/IMG pair, in the same folder
+    const companionExts: Record<string, string[]> = { mhd: ['raw', 'zraw'], raw: ['mhd'], zraw: ['mhd'], hdr: ['img'], img: ['hdr'] };
+    const findCompanionFile = (path: string): string | null => {
+      const match = path.toLowerCase().match(/^(.+)\.(mhd|z?raw|hdr|img)$/);
+      if (!match) return null;
+      const companions = companionExts[match[2]].map((ext) => `${match[1]}.${ext}`);
       const codeFiles = (window as any).codeFilesData || [];
-      for (const file of codeFiles) {
-        const fileTitle = file.title || '';
-        const fileName = fileTitle.split('/').pop() || '';
-        if (fileName.toLowerCase() === companionFilename.toLowerCase()) {
-          return file.url;
-        }
-      }
-      return null;
-    };
-
-    // Helper function to find companion file for HDR/IMG pairs
-    const findHdrImgCompanion = (filename: string): string | null => {
-      const baseNameMatch = filename.match(/^(.+)\.(hdr|img)$/i);
-      if (!baseNameMatch) return null;
-
-      const baseName = baseNameMatch[1];
-      const currentExt = baseNameMatch[2].toLowerCase();
-      const companionExt = currentExt === 'hdr' ? 'img' : 'hdr';
-      const companionFilename = `${baseName}.${companionExt}`;
-
-      // Search in flat codeFiles array
-      const codeFiles = (window as any).codeFilesData || [];
-      for (const file of codeFiles) {
-        const fileTitle = file.title || '';
-        const fileName = fileTitle.split('/').pop() || '';
-        if (fileName.toLowerCase() === companionFilename.toLowerCase()) {
-          return file.url;
-        }
-      }
-      return null;
-    };
-
-    // Helper function to combine MHD and RAW files into MHA format
-    const combineMhdRawToMha = async (mhdUrl: string, rawUrl: string, baseName: string): Promise<{ buffer: ArrayBuffer, name: string }> => {
-      // Fetch both files
-      const [mhdResponse, rawResponse] = await Promise.all([
-        fetch(mhdUrl),
-        fetch(rawUrl)
-      ]);
-
-      // Get MHD text and RAW binary data
-      const mhdText = await mhdResponse.text();
-      const rawBuffer = await rawResponse.arrayBuffer();
-
-      // Edit MHD header to replace ElementDataFile line
-      const lines = mhdText.split('\n');
-      const editedLines = lines.map(line => {
-        if (line.trim().startsWith('ElementDataFile')) {
-          return 'ElementDataFile = LOCAL';
-        }
-        return line;
-      });
-      const editedMhd = editedLines.join('\n');
-
-      // Convert edited MHD text to ArrayBuffer
-      const encoder = new TextEncoder();
-      const mhdBuffer = encoder.encode(editedMhd);
-
-      // Concatenate MHD header and RAW data
-      const combinedBuffer = new ArrayBuffer(mhdBuffer.byteLength + rawBuffer.byteLength);
-      const combinedView = new Uint8Array(combinedBuffer);
-      combinedView.set(new Uint8Array(mhdBuffer), 0);
-      combinedView.set(new Uint8Array(rawBuffer), mhdBuffer.byteLength);
-
-      // Create MHA filename
-      const mhaName = `${baseName}.mha`;
-
-      console.log(`Combined MHD/RAW into MHA: ${mhaName} (${combinedBuffer.byteLength} bytes)`);
-
-      return { buffer: combinedBuffer, name: mhaName };
+      return codeFiles.find((file: any) =>
+        companions.includes((file.title || '').replace('root/code/', '').toLowerCase())
+      )?.url ?? null;
     };
 
     // Helper function to detect if VTK file is a volume or mesh
@@ -838,7 +767,11 @@ function getFileIcon(filename: string): string {
     };
 
     // Load and display a file
-    const loadFile = async (url: string, filename: string) => {
+    let latestLoad = 0;
+    const loadFile = async (url: string, path: string) => {
+      const load = ++latestLoad;
+      const filename = path.split('/').pop() || 'file';
+      const companionUrl = findCompanionFile(path);
       const ext = filename.toLowerCase();
 
       // Define mesh extensions (note: .vtk can be either mesh or volume, so we'll check it)
@@ -847,11 +780,12 @@ function getFileIcon(filename: string): string {
 
       // Define volume/image extensions
       const volumeExts = ['.nii', '.nii.gz', '.dcm', '.nrrd', '.mha', '.mhd', '.vti', '.aim', '.isq', '.gipl', '.gipl.gz', '.hdf5', '.iwi', '.iwi.cbor', '.iwi.cbor.zst', '.lsm', '.mnc', '.mnc.gz', '.mgh', '.mgz', '.mgh.gz', '.mrc', '.pic', '.fdf', '.swc', '.fz', '.gqi', '.qsdr', '.mih', '.mif', '.v', '.v16', '.vmr', '.head', '.tract', '.tt', '.trx', '.trk', '.tck', '.annot', '.hdr', '.img'];
-      let isVolume = volumeExts.some(e => ext.endsWith(e));
+      let isVolume = companionUrl !== null || volumeExts.some(e => ext.endsWith(e));
 
       // Special handling for .vtk files - can be either volume or mesh
       if (ext.endsWith('.vtk')) {
         const isVtkVol = await isVtkVolume(url);
+        if (load !== latestLoad) return;
         if (isVtkVol) {
           isVolume = true;
           isMesh = false;
@@ -870,75 +804,40 @@ function getFileIcon(filename: string): string {
       if (isMedical) {
         // Load with NiiVue
         await initializeNiiVue();
+        if (load !== latestLoad) return;
         showViewer('image3d');
         document.getElementById('image-viewer-title')!.textContent = filename;
 
         try {
           if (nv) {
-            // Clear existing volumes/meshes
-            if (nv.volumes.length > 0) {
-              nv.removeVolumeByIndex(0);
-            }
-            while (nv.meshes.length > 0) {
-              nv.removeMesh(nv.meshes[0]);
-            }
+            // Clear existing volumes/meshes; loading nothing also cancels a pending load
+            await Promise.all([nv.loadVolumes([]), nv.loadMeshes([])]);
+            if (load !== latestLoad) return;
+
+            nv.sliceType = isMesh ? SLICE_TYPE.RENDER : SLICE_TYPE.MULTIPLANAR;
+            nv.is3DCrosshairVisible = !isMesh;
 
             // Load based on file type
             if (isMesh) {
-              // Load mesh files
               await nv.loadMeshes([{ url, name: filename }]);
-            } else if (ext.endsWith('.dcm')) {
-              // DICOM files need special handling
-              await nv.loadDicoms([{ url, name: filename }]);
-            } else if (ext.endsWith('.mhd') || ext.endsWith('.raw')) {
-              // Check for MHD/RAW companion files and combine them
-              const companionUrl = findCompanionFile(filename);
-              if (companionUrl) {
-                // Determine which is MHD and which is RAW
-                const isMhd = ext.endsWith('.mhd');
-                const mhdUrl = isMhd ? url : companionUrl;
-                const rawUrl = isMhd ? companionUrl : url;
-                const baseName = filename.replace(/\.(mhd|raw)$/i, '');
-
-                // Combine into MHA format
-                const { buffer, name: mhaName } = await combineMhdRawToMha(mhdUrl, rawUrl, baseName);
-
-                // Create Blob and object URL from the combined buffer
-                const blob = new Blob([buffer], { type: 'application/octet-stream' });
-                const objectUrl = URL.createObjectURL(blob);
-
-                // Load the combined MHA buffer
-                await nv.loadVolumes([{ url: objectUrl, name: mhaName }]);
-
-                // Clean up object URL after loading
-                URL.revokeObjectURL(objectUrl);
-              } else {
-                // No companion found, try loading as-is
-                await nv.loadVolumes([{ url, name: filename }]);
-              }
-            } else if (ext.endsWith('.hdr') || ext.endsWith('.img')) {
-              // Check for HDR/IMG companion files
-              const companionUrl = findHdrImgCompanion(filename);
-              if (companionUrl) {
-                // Determine which is HDR and which is IMG
-                const isHdr = ext.endsWith('.hdr');
-                const hdrUrl = isHdr ? url : companionUrl;
-                const imgUrl = isHdr ? companionUrl : url;
-                const baseName = filename.replace(/\.(hdr|img)$/i, '');
-
-                // Load with NiiVue using url (hdr) and urlImgData (img)
-                await nv.loadVolumes([{ url: hdrUrl, urlImgData: imgUrl, name: `${baseName}.hdr` }]);
-              } else {
-                // No companion found, try loading as-is
-                await nv.loadVolumes([{ url, name: filename }]);
-              }
+            } else if (companionUrl) {
+              // Header and voxels are separate files
+              const isHeader = /\.(mhd|hdr)$/.test(ext);
+              await nv.loadVolumes([{
+                url: isHeader ? url : companionUrl,
+                urlImageData: isHeader ? companionUrl : url,
+                name: filename.replace(/z?raw$/i, 'mhd').replace(/img$/i, 'hdr'),
+              }]);
             } else {
-              // Regular volume file
               await nv.loadVolumes([{ url, name: filename }]);
             }
+            if (load !== latestLoad) return;
 
-            nv.resizeListener();
-            nv.drawScene();
+            // A 2D image fills the canvas in its own plane
+            const [, x, y, z] = nv.volumes[0]?.dimsRAS ?? [];
+            if (z === 1) nv.sliceType = SLICE_TYPE.AXIAL;
+            else if (y === 1) nv.sliceType = SLICE_TYPE.CORONAL;
+            else if (x === 1) nv.sliceType = SLICE_TYPE.SAGITTAL;
           }
         } catch (error) {
           console.error('Error loading medical image:', error);
@@ -957,6 +856,7 @@ function getFileIcon(filename: string): string {
         try {
           const response = await fetch(url);
           const text = await response.text();
+          if (load !== latestLoad) return;
           const codeElement = document.getElementById('code-viewer-content')!;
 
           // Determine language from file extension
@@ -981,6 +881,7 @@ function getFileIcon(filename: string): string {
           const highlighted = hljs.highlight(text, { language }).value;
           codeElement.innerHTML = highlighted;
         } catch (error) {
+          if (load !== latestLoad) return;
           console.error('Error loading file:', error);
           document.getElementById('code-viewer-content')!.textContent = 'Error loading file';
         }
@@ -1006,8 +907,7 @@ function getFileIcon(filename: string): string {
           const path = item.dataset.path;
 
           if (type === 'file' && url) {
-            const filename = path.split('/').pop() || 'file';
-            loadFile(url, filename);
+            loadFile(url, path);
           }
         }
       });
@@ -1211,8 +1111,7 @@ function getFileIcon(filename: string): string {
               if (!defaultFile) defaultFile = codeFiles[0];
 
               if (defaultFile?.url && defaultFile?.title) {
-                const filename = defaultFile.title.split('/').pop() || 'file';
-                await loadFile(defaultFile.url, filename);
+                await loadFile(defaultFile.url, defaultFile.title.replace('root/code/', ''));
               }
             }
           }

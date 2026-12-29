@@ -620,7 +620,7 @@ image = itk.imread('data/img1.png')
   import '@awesome.me/webawesome/dist/components/tab/tab.js';
   import '@awesome.me/webawesome/dist/components/tab-panel/tab-panel.js';
 
-	import { Niivue } from "@niivue/niivue";
+	import NiiVue from "@niivue/niivue";
 
   // Theme-aware logo switching functionality
   document.addEventListener('DOMContentLoaded', async () => {
@@ -701,19 +701,15 @@ image = itk.imread('data/img1.png')
       const gl1 = document.getElementById("gl1") as HTMLCanvasElement;
       if (!gl1) return;
 
-      const defaults = {
+      const nv1 = new NiiVue({
         // Match dark mode background
-        backColor: [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0],
+        backgroundColor: [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0],
         // logLevel: 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'silent'
         logLevel: 'info' as const,
-      };
-      const nv1 = new Niivue(defaults);
+        isOrientCubeVisible: false,
+      });
       await nv1.attachToCanvas(gl1);
       await nv1.loadVolumes([{ url: "/assets/mri.nii.gz" }]);
-      gl1.height = 800;
-      gl1.width = 800;
-      nv1.resizeListener();
-      nv1.drawScene();
 
       visualizationInitialized = true;
     }
@@ -822,6 +818,8 @@ image = itk.imread('data/img1.png')
     /* remove white border when clicked */
     /* min-width: 300px;
     max-width: 800px; */
+    width: 100%;
+    height: 800px;
     z-index: 1;
     outline: none;
     border: none;
