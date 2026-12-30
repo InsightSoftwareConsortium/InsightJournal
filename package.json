@@ -42,7 +42,7 @@
     "prefetch": "node scripts/prefetch-articles.mjs",
     "prefetch:force": "node scripts/prefetch-articles.mjs --force",
     "prefetch:verbose": "node scripts/prefetch-articles.mjs --verbose",
-    "test": "node --test scripts/fetch-first.test.mjs"
+    "test": "node --test scripts/fetch-first.test.mjs src/lib/archive.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",

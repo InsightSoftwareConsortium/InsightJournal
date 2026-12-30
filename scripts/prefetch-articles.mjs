@@ -31,6 +31,7 @@
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 
+import { archiveFileUrl, archiveUrl } from "../src/lib/archive.mjs";
 import { createFetchFirst } from "./fetch-first.mjs";
 
 // ============================================================================
@@ -41,10 +42,7 @@ const CONFIG = {
   // URLs
   // Archive of the journal: first source for the article list and the
   // articles, fallback for their files. ARCHIVE_URL can point at a copy.
-  archiveUrl: (
-    process.env.ARCHIVE_URL ||
-    "https://huggingface.co/datasets/InsightSoftwareConsortium/InsightJournal/resolve/main"
-  ).replace(/\/+$/, ""),
+  archiveUrl,
   //xrefUrl: 'https://insight-test.desci.com/myst.xref.json',
   xrefUrl: "https://insight-myst.desci1337.workers.dev/myst.xref.json",
   dpidBaseUrl: process.env.DPID_URL || "https://dev-beta.dpid.org",
@@ -452,14 +450,6 @@ const fetchFirst = createFetchFirst({
   onSkip: (host) =>
     logInfo(`${host} keeps failing, using the archive for the rest of the run`),
 });
-
-/**
- * URL of a file in the archive, from its path there
- */
-function archiveFileUrl(path) {
-  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  return `${CONFIG.archiveUrl}/${encodedPath}`;
-}
 
 // ============================================================================
 // Directory Setup

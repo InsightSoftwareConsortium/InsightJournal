@@ -45,7 +45,9 @@ Where the prefetch gets its data:
 - **Files** of an article (manuscript, cover, reviews) are requested from their IPFS gateway first, by content id, and taken from the archive when the gateway does not have them. A gateway that fails three times in a row is skipped for the rest of the run.
 - An article with a file missing counts as failed: it is not added to the cache, and the prefetch exits with an error, so `build:full` never builds an incomplete site.
 
-Set `ARCHIVE_URL` to use a copy of the archive, for example a local checkout served over HTTP.
+A publication page works the same way in the browser: its file browser, viewers and downloads request a file from its IPFS gateway and, when the gateway fails or does not start answering within five seconds, from the archive (`src/lib/archive.mjs`).
+
+Set `ARCHIVE_URL` for the prefetch and the build to use a copy of the archive, for example a local checkout served over HTTP. A copy the pages fall back to must allow cross-origin requests.
 
 ```bash
 # Prefetch all articles (skips already cached)
