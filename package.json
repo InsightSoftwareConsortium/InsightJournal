@@ -41,7 +41,8 @@
     "download-pdfs": "node scripts/download-pdfs.mjs",
     "prefetch": "node scripts/prefetch-articles.mjs",
     "prefetch:force": "node scripts/prefetch-articles.mjs --force",
-    "prefetch:verbose": "node scripts/prefetch-articles.mjs --verbose"
+    "prefetch:verbose": "node scripts/prefetch-articles.mjs --verbose",
+    "test": "node --test scripts/fetch-first.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",

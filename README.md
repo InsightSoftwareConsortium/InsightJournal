@@ -31,10 +31,19 @@ pnpm install
 | `pnpm run build` | Build site from the cache, without network access |
 | `pnpm run build:full` | Prefetch all articles then build (recommended for production) |
 | `pnpm run preview` | Preview production build |
+| `pnpm test` | Run the tests of the prefetch helpers |
 
 ### Prefetch System
 
-The site is built from a local cache only. `pnpm run prefetch` downloads the articles from the DeSci network into the cache; `dev` and `build` read the cache and stop with an error if it is empty.
+The site is built from a local cache only. `pnpm run prefetch` downloads the articles into the cache; `dev` and `build` read the cache and stop with an error if it is empty.
+
+Where the prefetch gets its data:
+
+- **Article list and articles** come from the [journal archive](https://huggingface.co/datasets/InsightSoftwareConsortium/InsightJournal) on Hugging Face. If the archive cannot be reached, they come from the DeSci network (dpid.org) instead.
+- **Files** of an article (manuscript, cover, reviews) are requested from their IPFS gateway first, by content id, and taken from the archive when the gateway does not have them. A gateway that fails three times in a row is skipped for the rest of the run.
+- An article with a file missing counts as failed: it is not added to the cache, and the prefetch exits with an error, so `build:full` never builds an incomplete site.
+
+Set `ARCHIVE_URL` to use a copy of the archive, for example a local checkout served over HTTP.
 
 ```bash
 # Prefetch all articles (skips already cached)
@@ -50,7 +59,7 @@ pnpm run prefetch:verbose
 **Cache location:** `./cache/`
 - `cache/myst.xref.json` - Article list, published as `/myst.xref.json`
 - `cache/myst/<id>.json` - Article JSON data, named by Insight Journal id
-- `cache/myst/mapping.json` - dpid ↔ Insight Journal id of every cached article; the site is built from the articles listed here
+- `cache/myst/mapping.json` - dpid ↔ Insight Journal id of every cached article, and the source they came from; the site is built from the articles listed here
 - `cache/pdfs/` - PDF files
 - `cache/downloads/` - Download manifests
 - `cache/thumbnails/` - Article thumbnails

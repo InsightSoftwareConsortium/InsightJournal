@@ -17,7 +17,8 @@ import { resolve, dirname, join } from "node:path";
 /** cache/myst/mapping.json, written by scripts/prefetch-articles.mjs */
 interface CacheMapping {
   dpidToInsightJournal: Record<string, number>;
-  insightJournalToDpid: Record<string, number>;
+  /** Every cached article; the dpid is null for an article DeSci does not have */
+  insightJournalToDpid: Record<string, number | null>;
   lastUpdated: string;
 }
 
@@ -179,7 +180,7 @@ const loadCachedPages = async () => {
   const pages = [];
 
   for (const [id, dpid] of Object.entries(mapping.insightJournalToDpid)) {
-    if (only && !only.includes(dpid)) {
+    if (only && (dpid === null || !only.includes(dpid))) {
       continue;
     }
     const insightJournalId = Number(id);
@@ -205,8 +206,7 @@ const loadCachedPages = async () => {
       id: insightJournalId.toString(),
       url,
       kind: "page",
-      identifier: `dpid-${dpid}`,
-      data: `https://dev-beta.dpid.org/${dpid}?format=myst`,
+      identifier: dpid === null ? `ij-${insightJournalId}` : `dpid-${dpid}`,
       ...pageData,
       reviewsMarkdown: existsSync(reviewsPath)
         ? readFileSync(reviewsPath, "utf-8")
