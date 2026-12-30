@@ -10,7 +10,7 @@
  *   cache/myst.xref.json            article list
  *   cache/myst/<IJ id>.json         article, named by Insight Journal id
  *   cache/myst/mapping.json         dpid <-> Insight Journal id of cached articles
- *   cache/{pdfs,thumbnails,downloads}/<IJ id>.*
+ *   cache/{pdfs,thumbnails,downloads,reviews}/<IJ id>.*
  * Features:
  * - Exponential backoff with jitter
  * - Configurable retry attempts
@@ -41,6 +41,7 @@ const CONFIG = {
   pdfsCacheDir: resolve(process.cwd(), "cache/pdfs"),
   thumbnailsCacheDir: resolve(process.cwd(), "cache/thumbnails"),
   downloadsCacheDir: resolve(process.cwd(), "cache/downloads"),
+  reviewsCacheDir: resolve(process.cwd(), "cache/reviews"),
 
   // Retry settings
   maxRetries: 5,
@@ -425,6 +426,7 @@ function ensureDirectories() {
     CONFIG.pdfsCacheDir,
     CONFIG.thumbnailsCacheDir,
     CONFIG.downloadsCacheDir,
+    CONFIG.reviewsCacheDir,
   ];
 
   for (const dir of dirs) {
@@ -638,6 +640,24 @@ async function fetchArticleAssets(insightJournalId, pageData) {
         logDebug(`✓ Downloaded thumbnail (${buffer.byteLength} bytes)`);
       } catch (error) {
         logWarn(`Failed to download thumbnail for ${insightJournalId}`, {
+          error: error.message,
+        });
+      }
+    }
+  }
+
+  // Download the reviews, which the publication page renders at build time
+  const reviewsDownload = downloads.find((d) => d.title === "root/reviews.md");
+  if (reviewsDownload?.url) {
+    const reviewsPath = join(CONFIG.reviewsCacheDir, `${insightJournalId}.md`);
+    if (CONFIG.forceRefetch || !existsSync(reviewsPath)) {
+      try {
+        logDebug(`Downloading reviews for ${insightJournalId}`);
+        const response = await fetchWithRetry(reviewsDownload.url);
+        writeFileSync(reviewsPath, await response.text(), "utf-8");
+        logDebug(`✓ Downloaded reviews`);
+      } catch (error) {
+        logWarn(`Failed to download reviews for ${insightJournalId}`, {
           error: error.message,
         });
       }

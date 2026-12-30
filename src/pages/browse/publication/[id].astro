@@ -214,19 +214,17 @@ function replaceEmailsWithIcons(html: string): string {
   });
 }
 
-// Check if reviews.md exists in downloads
-const reviewsFile = downloads.find((d: any) => d.title === 'root/reviews.md');
+// reviews.md is downloaded by `pnpm prefetch` and attached by the pages loader
+const reviewsMarkdown = page?.reviewsMarkdown;
 let reviewsContent = '';
 
-if (reviewsFile?.url) {
+if (reviewsMarkdown) {
   try {
-    const response = await fetch(reviewsFile.url);
-    const reviewsMarkdown = await response.text();
     let renderedContent = await mystParseAndRender(reviewsMarkdown);
     // Replace emails with icon links
     reviewsContent = replaceEmailsWithIcons(renderedContent);
   } catch (error) {
-    console.error('Error fetching or parsing reviews:', error);
+    console.error('Error parsing reviews:', error);
   }
 }
 

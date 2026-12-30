@@ -28,7 +28,7 @@ pnpm install
 | Command | Description |
 |---------|-------------|
 | `pnpm run dev` | Start development server (needs a prefetched cache) |
-| `pnpm run build` | Build site from the cache |
+| `pnpm run build` | Build site from the cache, without network access |
 | `pnpm run build:full` | Prefetch all articles then build (recommended for production) |
 | `pnpm run preview` | Preview production build |
 
@@ -54,6 +54,7 @@ pnpm run prefetch:verbose
 - `cache/pdfs/` - PDF files
 - `cache/downloads/` - Download manifests
 - `cache/thumbnails/` - Article thumbnails
+- `cache/reviews/` - Reviews, rendered into the article pages
 
 A cache written before `mapping.json` existed (articles named `cache/myst/<dpid>.json`) is not converted: the next prefetch downloads the article data again and leaves the old files in place. Delete `cache/` for a clean start.
 

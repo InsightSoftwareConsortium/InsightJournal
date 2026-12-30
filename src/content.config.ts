@@ -198,6 +198,9 @@ const loadCachedPages = async () => {
     mkdirSync(dirname(targetPath), { recursive: true });
     writeFileSync(targetPath, JSON.stringify(pageData), "utf-8");
 
+    // Rendered by the publication page; absent when the article has no reviews
+    const reviewsPath = join(cachePath, "reviews", `${insightJournalId}.md`);
+
     pages.push({
       id: insightJournalId.toString(),
       url,
@@ -205,6 +208,9 @@ const loadCachedPages = async () => {
       identifier: `dpid-${dpid}`,
       data: `https://dev-beta.dpid.org/${dpid}?format=myst`,
       ...pageData,
+      reviewsMarkdown: existsSync(reviewsPath)
+        ? readFileSync(reviewsPath, "utf-8")
+        : undefined,
     });
   }
 
