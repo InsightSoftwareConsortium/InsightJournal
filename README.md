@@ -33,6 +33,8 @@ pnpm install
 | `pnpm run preview` | Preview production build |
 | `pnpm test` | Run the tests of the prefetch helpers |
 
+Netlify builds the production site and the deploy previews with the settings in `netlify.toml`.
+
 ### Prefetch System
 
 The site is built from a local cache only. `pnpm run prefetch` downloads the articles into the cache; `dev` and `build` read the cache and stop with an error if it is empty.
