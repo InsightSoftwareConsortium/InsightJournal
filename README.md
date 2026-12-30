@@ -57,6 +57,8 @@ pnpm run prefetch:verbose
 
 A cache written before `mapping.json` existed (articles named `cache/myst/<dpid>.json`) is not converted: the next prefetch downloads the article data again and leaves the old files in place. Delete `cache/` for a clean start.
 
+The search index (`/fuse.json`: title, abstract and keywords of every article) is generated from the cache at build time.
+
 The prefetch script includes:
 - Exponential backoff with jitter (1s → 30s max)
 - Up to 5 retries per request

@@ -165,7 +165,7 @@ function copyCachedAssets(
 /**
  * Pages loader: every cached article, or only those listed in myst.yml.
  * Also writes the files the site serves next to the pages: PDFs, thumbnails,
- * download lists and page JSON.
+ * download lists, page JSON and the search index (public/fuse.json).
  */
 const loadCachedPages = async () => {
   const mapping = loadCacheMapping();
@@ -214,6 +214,24 @@ const loadCachedPages = async () => {
       `No articles could be loaded from ${cachePath}. Run "pnpm prefetch".`,
     );
   }
+
+  // Search index read by SearchDialog.astro
+  writeFileSync(
+    join(publicDir, "fuse.json"),
+    JSON.stringify(
+      pages.map(({ url, identifier, frontmatter }) => ({
+        url,
+        kind: "page",
+        identifier,
+        frontmatter: {
+          title: frontmatter?.title,
+          abstract: frontmatter?.abstract,
+          keywords: frontmatter?.keywords,
+        },
+      })),
+    ),
+    "utf-8",
+  );
 
   console.log(`Loaded ${pages.length} articles from the cache`);
   return pages;

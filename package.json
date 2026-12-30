@@ -34,7 +34,6 @@
   },
   "scripts": {
     "dev": "pnpm run setup-assets && astro dev",
-    "fuse-post-process": "node scripts/fuse-post-process.mjs",
     "build": "pnpm run setup-assets && astro build",
     "build:full": "pnpm run prefetch && pnpm run build",
     "preview": "astro preview",
