@@ -27,14 +27,14 @@ pnpm install
 
 | Command | Description |
 |---------|-------------|
-| `pnpm run dev` | Start development server |
-| `pnpm run build` | Build site (uses cache if available, network fallback) |
+| `pnpm run dev` | Start development server (needs a prefetched cache) |
+| `pnpm run build` | Build site from the cache |
 | `pnpm run build:full` | Prefetch all articles then build (recommended for production) |
 | `pnpm run preview` | Preview production build |
 
 ### Prefetch System
 
-The site uses a cache-first architecture for robust, offline-capable builds. Articles are prefetched from the DeSci network and cached locally.
+The site is built from a local cache only. `pnpm run prefetch` downloads the articles from the DeSci network into the cache; `dev` and `build` read the cache and stop with an error if it is empty.
 
 ```bash
 # Prefetch all articles (skips already cached)
@@ -48,10 +48,14 @@ pnpm run prefetch:verbose
 ```
 
 **Cache location:** `./cache/`
-- `cache/myst/` - Article JSON data
+- `cache/myst.xref.json` - Article list, published as `/myst.xref.json`
+- `cache/myst/<id>.json` - Article JSON data, named by Insight Journal id
+- `cache/myst/mapping.json` - dpid ↔ Insight Journal id of every cached article; the site is built from the articles listed here
 - `cache/pdfs/` - PDF files
 - `cache/downloads/` - Download manifests
 - `cache/thumbnails/` - Article thumbnails
+
+A cache written before `mapping.json` existed (articles named `cache/myst/<dpid>.json`) is not converted: the next prefetch downloads the article data again and leaves the old files in place. Delete `cache/` for a clean start.
 
 The prefetch script includes:
 - Exponential backoff with jitter (1s → 30s max)

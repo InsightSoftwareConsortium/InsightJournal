@@ -6,6 +6,11 @@
  * Prefetch Articles Script
  *
  * Downloads article data from dpid.org and caches it locally for robust builds.
+ * The site is built from this cache only (see src/content.config.ts):
+ *   cache/myst.xref.json            article list
+ *   cache/myst/<IJ id>.json         article, named by Insight Journal id
+ *   cache/myst/mapping.json         dpid <-> Insight Journal id of cached articles
+ *   cache/{pdfs,thumbnails,downloads}/<IJ id>.*
  * Features:
  * - Exponential backoff with jitter
  * - Configurable retry attempts
@@ -32,6 +37,7 @@ const CONFIG = {
   // Cache paths
   cacheDir: resolve(process.cwd(), "cache"),
   mystCacheDir: resolve(process.cwd(), "cache/myst"),
+  mappingPath: resolve(process.cwd(), "cache/myst/mapping.json"),
   pdfsCacheDir: resolve(process.cwd(), "cache/pdfs"),
   thumbnailsCacheDir: resolve(process.cwd(), "cache/thumbnails"),
   downloadsCacheDir: resolve(process.cwd(), "cache/downloads"),
@@ -441,6 +447,40 @@ function ensureDirectories() {
 // Article Fetching
 // ============================================================================
 
+/**
+ * Read cache/myst/mapping.json (dpid <-> Insight Journal id of every cached
+ * article), keeping only the articles the list still has.
+ */
+function loadMapping(articles) {
+  const mapping = { dpidToInsightJournal: {}, insightJournalToDpid: {} };
+  if (!existsSync(CONFIG.mappingPath)) {
+    return mapping;
+  }
+
+  try {
+    const previous = JSON.parse(readFileSync(CONFIG.mappingPath, "utf-8"));
+    for (const { dpid, insightJournalId } of articles) {
+      if (previous.dpidToInsightJournal?.[dpid] === insightJournalId) {
+        mapping.dpidToInsightJournal[dpid] = insightJournalId;
+        mapping.insightJournalToDpid[insightJournalId] = dpid;
+      }
+    }
+  } catch (error) {
+    logWarn("Could not read the cache mapping, fetching all articles again", {
+      error: error.message,
+    });
+  }
+  return mapping;
+}
+
+/**
+ * Write cache/myst/mapping.json; the site is built from the articles it lists.
+ */
+function saveMapping(mapping) {
+  mapping.lastUpdated = new Date().toISOString();
+  writeFileSync(CONFIG.mappingPath, JSON.stringify(mapping, null, 2), "utf-8");
+}
+
 async function fetchArticleList() {
   logInfo("Fetching article list from myst.xref.json");
 
@@ -456,27 +496,37 @@ async function fetchArticleList() {
       throw new Error("Invalid myst.xref.json format");
     }
 
-    const articleIds = [];
+    // An article is listed as
+    // { identifier: "dpid-<dpid>", url: "/browse/publication/<Insight Journal id>" }
+    const articles = [];
     for (const ref of xrefData.references) {
-      if (ref.identifier && typeof ref.identifier === "string") {
-        const match = ref.identifier.match(/^dpid-(\d+)$/);
-        if (match) {
-          const articleId = parseInt(match[1], 10);
-          if (!isNaN(articleId)) {
-            articleIds.push(articleId);
-          }
-        }
+      const dpid = String(ref.identifier).match(/^dpid-(\d+)$/);
+      if (!dpid) {
+        continue;
       }
+      const insightJournalId = String(ref.url).match(
+        /^\/browse\/publication\/(\d+)$/,
+      );
+      if (!insightJournalId) {
+        logWarn(`Article ${dpid[1]} has no publication URL, skipping`, {
+          url: ref.url,
+        });
+        continue;
+      }
+      articles.push({
+        dpid: Number(dpid[1]),
+        insightJournalId: Number(insightJournalId[1]),
+      });
     }
 
-    logInfo(`Found ${articleIds.length} articles in myst.xref.json`);
+    logInfo(`Found ${articles.length} articles in myst.xref.json`);
 
     // Save xref to cache
     const xrefCachePath = join(CONFIG.cacheDir, "myst.xref.json");
     writeFileSync(xrefCachePath, JSON.stringify(xrefData, null, 2), "utf-8");
     logDebug(`Saved myst.xref.json to cache`);
 
-    return articleIds;
+    return articles;
   } catch (error) {
     const errorInfo = classifyError(error);
     logError(errorInfo.code, `Failed to fetch article list`, {
@@ -486,53 +536,66 @@ async function fetchArticleList() {
   }
 }
 
-async function fetchArticle(articleId) {
-  const url = `${CONFIG.dpidBaseUrl}/${articleId}?format=myst`;
-  const cachePath = join(CONFIG.mystCacheDir, `${articleId}.json`);
+async function fetchArticle({ dpid, insightJournalId }, mapping) {
+  const url = `${CONFIG.dpidBaseUrl}/${dpid}?format=myst`;
+  const cachePath = join(CONFIG.mystCacheDir, `${insightJournalId}.json`);
 
-  // Check cache (unless force refetch)
-  if (!CONFIG.forceRefetch && existsSync(cachePath)) {
-    logDebug(`Article ${articleId} already cached, skipping`);
-    return { articleId, cached: true };
+  // Cached means listed in the mapping: a file alone can be left over from an
+  // interrupted run or from the old <dpid>.json layout
+  if (
+    !CONFIG.forceRefetch &&
+    mapping.dpidToInsightJournal[dpid] === insightJournalId &&
+    existsSync(cachePath)
+  ) {
+    logDebug(`Article ${dpid} already cached, skipping`);
+    return { articleId: dpid, cached: true };
   }
 
-  logInfo(`Fetching article ${articleId}`);
+  logInfo(`Fetching article ${dpid}`);
 
   try {
     const response = await fetchWithRetry(url);
     const pageData = await response.json();
-    // logInfo("GOT DOWNLOADS" + JSON.stringify(pageData.downloads, null, 2));
 
-    // Validate required fields
-    const insightJournalId = pageData.frontmatter?.external_publication_id;
-    if (!insightJournalId) {
+    // The file is named after the id in the article list, so the article
+    // itself must carry the same id
+    const publicationId = pageData.frontmatter?.external_publication_id;
+    if (Number(publicationId) !== insightJournalId) {
       logError(
         ErrorCode.MISSING_FIELD,
-        `Article ${articleId} missing external_publication_id`,
+        `Article ${dpid} has external_publication_id ${publicationId}, expected ${insightJournalId}`,
       );
-      return { articleId, error: "Missing external_publication_id" };
+      return {
+        articleId: dpid,
+        error: "external_publication_id missing or different from article list",
+      };
     }
 
     // Save to cache
     writeFileSync(cachePath, JSON.stringify(pageData, null, 2), "utf-8");
-    logInfo(`✓ Cached article ${articleId} (IJ: ${insightJournalId})`);
+    logInfo(`✓ Cached article ${dpid} (IJ: ${insightJournalId})`);
 
     // Fetch assets if not skipped
     if (!CONFIG.skipAssets) {
-      await fetchArticleAssets(articleId, insightJournalId, pageData);
+      await fetchArticleAssets(insightJournalId, pageData);
     }
 
-    return { articleId, insightJournalId, cached: false };
+    // Recorded last, so that an interrupted article is fetched again
+    mapping.dpidToInsightJournal[dpid] = insightJournalId;
+    mapping.insightJournalToDpid[insightJournalId] = dpid;
+    saveMapping(mapping);
+
+    return { articleId: dpid, insightJournalId, cached: false };
   } catch (error) {
     const errorInfo = classifyError(error);
-    logError(errorInfo.code, `Failed to fetch article ${articleId}`, {
+    logError(errorInfo.code, `Failed to fetch article ${dpid}`, {
       error: error.message,
     });
-    return { articleId, error: error.message, errorCode: errorInfo.code };
+    return { articleId: dpid, error: error.message, errorCode: errorInfo.code };
   }
 }
 
-async function fetchArticleAssets(articleId, insightJournalId, pageData) {
+async function fetchArticleAssets(insightJournalId, pageData) {
   const downloads = pageData.downloads || [];
 
   // Find and download PDF
@@ -606,7 +669,10 @@ async function fetchArticleAssets(articleId, insightJournalId, pageData) {
         pageData.frontmatter.github = metadata.source_code_git_repo;
 
         // Re-save the updated pageData
-        const cachePath = join(CONFIG.mystCacheDir, `${articleId}.json`);
+        const cachePath = join(
+          CONFIG.mystCacheDir,
+          `${insightJournalId}.json`,
+        );
         writeFileSync(cachePath, JSON.stringify(pageData, null, 2), "utf-8");
         logDebug(`✓ Updated article with GitHub URL`);
       }
@@ -728,15 +794,19 @@ async function main() {
     ensureDirectories();
 
     // Fetch article list
-    const articleIds = await fetchArticleList();
+    const articles = await fetchArticleList();
 
-    if (articleIds.length === 0) {
+    if (articles.length === 0) {
       logError(ErrorCode.INVALID_DATA, "No articles found to prefetch");
       process.exit(1);
     }
 
+    // Saved at once, so that articles no longer listed leave the site
+    const mapping = loadMapping(articles);
+    saveMapping(mapping);
+
     logInfo(
-      `Starting prefetch of ${articleIds.length} articles with concurrency ${CONFIG.concurrentFetches}`,
+      `Starting prefetch of ${articles.length} articles with concurrency ${CONFIG.concurrentFetches}`,
     );
     console.log("");
 
@@ -745,12 +815,12 @@ async function main() {
     let errors = 0;
 
     const results = await processWithConcurrency(
-      articleIds,
-      async (articleId) => {
-        const result = await fetchArticle(articleId);
+      articles,
+      async (article) => {
+        const result = await fetchArticle(article, mapping);
         completed++;
         if (result.error) errors++;
-        printProgress(completed, articleIds.length, errors);
+        printProgress(completed, articles.length, errors);
         return result;
       },
       CONFIG.concurrentFetches,
