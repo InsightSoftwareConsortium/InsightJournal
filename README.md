@@ -27,14 +27,27 @@ pnpm install
 
 | Command | Description |
 |---------|-------------|
-| `pnpm run dev` | Start development server |
-| `pnpm run build` | Build site (uses cache if available, network fallback) |
+| `pnpm run dev` | Start development server (needs a prefetched cache) |
+| `pnpm run build` | Build site from the cache, without network access |
 | `pnpm run build:full` | Prefetch all articles then build (recommended for production) |
 | `pnpm run preview` | Preview production build |
+| `pnpm test` | Run the tests of the prefetch helpers |
+
+Netlify builds the production site and the deploy previews with the settings in `netlify.toml`.
 
 ### Prefetch System
 
-The site uses a cache-first architecture for robust, offline-capable builds. Articles are prefetched from the DeSci network and cached locally.
+The site is built from a local cache only. `pnpm run prefetch` downloads the articles into the cache; `dev` and `build` read the cache and stop with an error if it is empty.
+
+Where the prefetch gets its data:
+
+- **Article list and articles** come from the [journal archive](https://huggingface.co/datasets/InsightSoftwareConsortium/InsightJournal) on Hugging Face. If the archive cannot be reached, they come from the DeSci network (dpid.org) instead.
+- **Files** of an article (manuscript, cover, reviews) are requested from their IPFS gateway first, by content id, and taken from the archive when the gateway does not have them. A gateway that fails three times in a row is skipped for the rest of the run.
+- An article with a file missing counts as failed: it is not added to the cache, and the prefetch exits with an error, so `build:full` never builds an incomplete site.
+
+A publication page works the same way in the browser: its file browser, viewers and downloads request a file from its IPFS gateway and, when the gateway fails or does not start answering within five seconds, from the archive (`src/lib/archive.mjs`).
+
+Set `ARCHIVE_URL` for the prefetch and the build to use a copy of the archive, for example a local checkout served over HTTP. A copy the pages fall back to must allow cross-origin requests.
 
 ```bash
 # Prefetch all articles (skips already cached)
@@ -48,10 +61,17 @@ pnpm run prefetch:verbose
 ```
 
 **Cache location:** `./cache/`
-- `cache/myst/` - Article JSON data
+- `cache/myst.xref.json` - Article list, published as `/myst.xref.json`
+- `cache/myst/<id>.json` - Article JSON data, named by Insight Journal id
+- `cache/myst/mapping.json` - dpid ↔ Insight Journal id of every cached article, and the source they came from; the site is built from the articles listed here
 - `cache/pdfs/` - PDF files
 - `cache/downloads/` - Download manifests
 - `cache/thumbnails/` - Article thumbnails
+- `cache/reviews/` - Reviews, rendered into the article pages
+
+A cache written before `mapping.json` existed (articles named `cache/myst/<dpid>.json`) is not converted: the next prefetch downloads the article data again and leaves the old files in place. Delete `cache/` for a clean start.
+
+The search index (`/fuse.json`: title, abstract and keywords of every article) is generated from the cache at build time.
 
 The prefetch script includes:
 - Exponential backoff with jitter (1s → 30s max)

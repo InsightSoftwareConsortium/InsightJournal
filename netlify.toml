@@ -1,0 +1,10 @@
+# Build settings for Netlify, which hosts https://insight-journal.org and the
+# deploy previews of pull requests. Settings in this file override the ones in
+# the Netlify UI. Keep them in line with .github/workflows/build.yml.
+
+[build]
+  command = "pnpm run build:full"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

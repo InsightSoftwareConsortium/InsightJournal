@@ -81,6 +81,7 @@ import "../../../styles/custom.css";
 import "highlight.js/styles/github-dark.css";
 
 import { mystParseAndRender } from '@awesome-myst/myst-awesome/lib/render-myst-ast';
+import { archiveUrl } from '../../../lib/archive.mjs';
 
 // Get prev/next pages for navigation
 const currentIndex = allPages.findIndex(p => p.id === page.id);
@@ -214,19 +215,17 @@ function replaceEmailsWithIcons(html: string): string {
   });
 }
 
-// Check if reviews.md exists in downloads
-const reviewsFile = downloads.find((d: any) => d.title === 'root/reviews.md');
+// reviews.md is downloaded by `pnpm prefetch` and attached by the pages loader
+const reviewsMarkdown = page?.reviewsMarkdown;
 let reviewsContent = '';
 
-if (reviewsFile?.url) {
+if (reviewsMarkdown) {
   try {
-    const response = await fetch(reviewsFile.url);
-    const reviewsMarkdown = await response.text();
     let renderedContent = await mystParseAndRender(reviewsMarkdown);
     // Replace emails with icon links
     reviewsContent = replaceEmailsWithIcons(renderedContent);
   } catch (error) {
-    console.error('Error fetching or parsing reviews:', error);
+    console.error('Error parsing reviews:', error);
   }
 }
 
@@ -269,14 +268,23 @@ function getFileIcon(filename: string): string {
 
 {/* Pass raw codeFiles and extension lists to client - tree is built client-side for performance */}
 {codeFiles.length > 0 && (
-  <script is:inline define:vars={{ codeFiles, volumeExtensions, meshExtensions, imageExtensions }}>
+  <script is:inline define:vars={{ codeFiles, archiveUrl, volumeExtensions, meshExtensions, imageExtensions }}>
     // Store raw file data globally - tree structure built client-side
     window.codeFilesData = codeFiles;
+    window.archiveUrl = archiveUrl;
     window.volumeExtensions = volumeExtensions;
     window.meshExtensions = meshExtensions;
     window.imageExtensions = imageExtensions;
   </script>
 )}
+
+<script>
+  // Files come from the journal archive when their IPFS gateway fails.
+  // Runs before DOMContentLoaded, which is when the viewers below start.
+  import { installArchiveFallback } from '../../../lib/archive.mjs';
+
+  installArchiveFallback((window as any).codeFilesData || [], (window as any).archiveUrl);
+</script>
 
 {/* Helper component to render tree nodes recursively */}
 
