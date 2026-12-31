@@ -148,7 +148,7 @@ const featuredArticle = {
 
 <script>
   // Web Awesome icon/button components are loaded by BasePage layout
-  import { Niivue } from "@niivue/niivue";
+  import NiiVue, { SLICE_TYPE } from "@niivue/niivue";
 
   import { registerScienceIconsLibrary } from '@awesome-myst/myst-awesome/lib/wa-scienceicons.ts';
 
@@ -201,22 +201,17 @@ const featuredArticle = {
     // Initialize NiiVue visualization
     const gl1 = document.getElementById("gl1") as HTMLCanvasElement;
     if (gl1) {
-      const defaults = {
+      const nv1 = new NiiVue({
         // Match dark mode background
-        backColor: [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0],
+        backgroundColor: [16.0/255.0, 18.0/255.0, 25.0/255.0, 1.0],
         logLevel: 'info' as const,
-      };
-      const nv1 = new Niivue(defaults);
+        isOrientCubeVisible: false,
+        is3DCrosshairVisible: false,
+        // Only rendering mode (no slices)
+        sliceType: SLICE_TYPE.RENDER,
+      });
       await nv1.attachToCanvas(gl1);
       await nv1.loadVolumes([{ url: "/assets/visiblehuman-small.nii.gz" }]);
-
-      // Set only rendering mode (no slices)
-      nv1.setSliceType(nv1.sliceTypeRender);
-
-      gl1.height = 600;
-      gl1.width = 600;
-      nv1.resizeListener();
-      nv1.drawScene();
     }
   });
 </script>
