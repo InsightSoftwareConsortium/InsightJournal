@@ -5,30 +5,20 @@
   "private": true,
   "author": "Fideus Labs LLC",
   "license": "Apache-2.0",
-  "pnpm": {
-    "overrides": {
-      "katex": "^0.16.27"
-    },
-    "onlyBuiltDependencies": [
-      "cbor-extract",
-      "esbuild",
-      "protobufjs",
-      "sharp"
-    ]
-  },
+  "packageManager": "pnpm@11.29.1",
   "dependencies": {
-    "@awesome-myst/myst-astro-collections": "^2.0.2",
+    "@awesome-myst/myst-astro-collections": "^2.1.0",
     "@awesome-myst/myst-awesome": "^0.0.7",
     "@awesome-myst/myst-zod": "^0.6.1",
     "@awesome.me/webawesome": "3.0.0-beta.6",
     "@niivue/dicom-loader": "^1.0.0",
     "@niivue/itkwasm-loader": "^1.0.2",
     "@niivue/niivue": "^0.64.0",
-    "astro": "^5.15.9",
-    "client-zip": "^2.5.0",
-    "fuse.js": "^7.1.0",
-    "highlight.js": "^11.11.1",
-    "p-limit": "^7.1.1",
+    "astro": "^5.18.2",
+    "client-zip": "^2.6.0",
+    "fuse.js": "^7.5.0",
+    "highlight.js": "^11.13.0",
+    "p-limit": "^7.3.3",
     "scienceicons": "^0.0.13",
     "typescript": "^5.9.3"
   },
@@ -45,9 +35,9 @@
     "test": "node --test scripts/fetch-first.test.mjs src/lib/archive.test.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.3.0",
-    "playwright": "^1.56.1",
-    "sharp": "^0.34.4",
-    "yaml": "^2.8.1"
+    "@types/node": "^24.19.5",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
+    "yaml": "^2.9.1"
   }
 }
