@@ -81,4 +81,9 @@ The prefetch script includes:
 
 ### Dependency Notes
 
-The `pnpm.overrides` in `package.json` forces katex to v0.16.27 to fix an ESM compatibility issue with the older version bundled in myst-transforms.
+`package.json` pins the pnpm version in `packageManager`; pnpm, GitHub Actions and Netlify all install that version. pnpm's settings are in `pnpm-workspace.yaml`:
+
+- `overrides` forces katex to v0.16.27 or later, to fix an ESM compatibility issue with the older version bundled in myst-transforms.
+- `overrides` keeps one copy of astro, myst-astro-collections and sharp, because the theme pins older versions of them.
+- `overrides` removes `@itk-wasm/dam`, a command-line download helper that the site never runs. Its `decompress` dependency has security advisories and no fixed version.
+- `allowBuilds` lists the packages that may run install scripts.

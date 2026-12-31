@@ -1,7 +1,12 @@
-onlyBuiltDependencies:
-  - cbor-extract
-  - esbuild
-  - protobufjs
-ignoreBuiltDependencies:
-  - sharp
-
+overrides:
+  # One copy of each: the theme pins older exact versions of these
+  astro: ^5.18.2
+  '@awesome-myst/myst-astro-collections': ^2.1.0
+  sharp: ^0.35.6
+  katex: ^0.16.27
+  # Command-line download helper of itk-wasm. The site never runs it, and its
+  # decompress dependency has no fixed version.
+  '@itk-wasm/dam': '-'
+allowBuilds:
+  cbor-extract: true
+  esbuild: true
